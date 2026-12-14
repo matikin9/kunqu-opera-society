@@ -59,10 +59,28 @@ function runner(success, failure, userObject) {
 }
 window.google = {script: {run: runner(null, null, undefined)}};
 
+// 從劇目清單點過來時（網址帶 #編號），自動把編號填進搜尋框
+function applySearchFromLink() {
+  const term = decodeURIComponent(location.hash.slice(1));
+  if (!term) return;
+  let tries = 0;
+  const timer = setInterval(() => {
+    const box = document.querySelector('input[type=search]') || document.querySelector('input[placeholder*="試試"]') || document.querySelector('input[type=text]');
+    const ready = document.body && /\d+\s*件物品/.test(document.body.textContent);
+    if (box && ready) {
+      clearInterval(timer);
+      box.value = term;
+      box.dispatchEvent(new Event('input', {bubbles: true}));
+      box.dispatchEvent(new Event('change', {bubbles: true}));
+    } else if (++tries > 60) clearInterval(timer);
+  }, 250);
+}
+
 call('page').then(html => {
   document.open();
   document.write(html);
   document.close();
+  applySearchFromLink();
 }).catch(error => {
   document.getElementById('loading').textContent = '載入失敗，請重新整理頁面再試。（' + error.message + '）';
 });

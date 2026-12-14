@@ -81,6 +81,8 @@ call('page').then(html => {
   document.write(html);
   document.close();
   applySearchFromLink();
+  // 從劇目清單再點別的編號時，只換搜尋內容、不重新載入，借用清單才不會被清空
+  window.addEventListener('hashchange', applySearchFromLink);
 }).catch(error => {
   document.getElementById('loading').textContent = '載入失敗，請重新整理頁面再試。（' + error.message + '）';
 });

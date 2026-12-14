@@ -76,11 +76,25 @@ function applySearchFromLink() {
   }, 250);
 }
 
+// 在標題下方加「按劇目查找」的入口
+function addPlaysLink() {
+  const h1 = document.querySelector('h1');
+  if (!h1 || document.getElementById('plays-link')) return;
+  const a = document.createElement('a');
+  a.id = 'plays-link';
+  a.href = '../plays/';
+  a.textContent = '按劇目查找服裝道具 →';
+  a.style.cssText = 'display:inline-block;margin:4px 0 12px;padding:8px 14px;border:1px solid #203c30;border-radius:8px;color:#203c30;background:#fff;text-decoration:none;font-weight:600;font-size:15px';
+  const intro = h1.nextElementSibling && h1.nextElementSibling.tagName === 'P' ? h1.nextElementSibling : h1;
+  intro.insertAdjacentElement('afterend', a);
+}
+
 call('page').then(html => {
   document.open();
   document.write(html);
   document.close();
   applySearchFromLink();
+  addPlaysLink();
   // 從劇目清單再點別的編號時，只換搜尋內容、不重新載入，借用清單才不會被清空
   window.addEventListener('hashchange', applySearchFromLink);
 }).catch(error => {

@@ -161,22 +161,35 @@ document.getElementById('sum').addEventListener('click', e => {
 document.getElementById('groups').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { group = b.dataset.g; save(); render(); } });
 
 const post = fn => fetch(API, {method:'POST', credentials:'omit', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({fn, args: []})}).then(r => r.json());
-Promise.all([post('plays'), post('catalog')]).then(([p, c]) => {
-  if (!c.ok) throw new Error(c.error);
-  if (!p.ok) throw new Error(p.error);
-  labels = c.value.labels || {};
+function load(pv, cv) {
+  labels = cv.labels || {};
+  byCode = new Map(); byBox = new Map(); byName = new Map();
   const put = (map, k, x) => { if (!map.has(k)) map.set(k, []); map.get(k).push(x); };
-  for (const x of c.value.items) {
+  for (const x of cv.items) {
     const k = norm(x.code);
     if (k) put(byCode, k, x);
     else if (x.box) put(byBox, String(Number(x.box)), x);
     if (x.name) put(byName, x.name, x);
   }
-  links = p.value;
-  plays = p.value.plays.map(pl => ({name: pl.name, edit: pl.edit, items: pl.items.map(parseRow).filter(it => it.item)}));
+  links = pv;
+  plays = pv.plays.map(pl => ({name: pl.name, edit: pl.edit, items: pl.items.map(parseRow).filter(it => it.item)}));
   if (play >= plays.length) play = 0;
   render();
-}).catch(e => { document.getElementById('msg').textContent = '載入失敗，請重新整理再試。（' + e.message + '）'; });
+}
+// 暫存：上次載入的劇目和衣箱資料存在這個瀏覽器裡。
+// 下次打開先顯示暫存，同時在後台向 Apps Script 要最新的；有變化才更新畫面。
+const CACHE_KEY = 'yixiang-plays-v1';
+let cached = null;
+try { cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch (e) {}
+if (cached) { try { load(cached.p, cached.c); } catch (e) { cached = null; } }
+Promise.all([post('plays'), post('catalog')]).then(([p, c]) => {
+  if (!c.ok) throw new Error(c.error);
+  if (!p.ok) throw new Error(p.error);
+  const fresh = {p: p.value, c: c.value}, text = JSON.stringify(fresh);
+  if (cached && JSON.stringify(cached) === text) return;
+  try { localStorage.setItem(CACHE_KEY, text); } catch (e) {}
+  load(fresh.p, fresh.c);
+}).catch(e => { if (!cached) document.getElementById('msg').textContent = '載入失敗，請重新整理再試。（' + e.message + '）'; });
 }
 </script>
 </body>

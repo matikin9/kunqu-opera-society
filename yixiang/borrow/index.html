@@ -90,7 +90,13 @@ function addPlaysLink() {
   intro.insertAdjacentElement('afterend', a);
 }
 
-call('page').then(html => {
+// 暫存：上次載入的頁面（含物品清單）存在這個瀏覽器裡。
+// 下次打開先顯示暫存，同時在後台向 Apps Script 要最新的；有變化才更新。
+const CACHE_KEY = 'yixiang-borrow-page-v1';
+let touched = false;
+const markTouched = () => { touched = true; };
+function show(html) {
+  window.google = {script: {run: runner(null, null, undefined)}};
   document.open();
   document.write(html);
   document.close();
@@ -98,8 +104,21 @@ call('page').then(html => {
   addPlaysLink();
   // 從劇目清單再點別的編號時，只換搜尋內容、不重新載入，借用清單才不會被清空
   window.addEventListener('hashchange', applySearchFromLink);
+  document.addEventListener('pointerdown', markTouched, true);
+  document.addEventListener('keydown', markTouched, true);
+}
+
+let cached = null;
+try { cached = localStorage.getItem(CACHE_KEY); } catch (e) {}
+if (cached) show(cached);
+
+call('page').then(html => {
+  if (html === cached) return;
+  try { localStorage.setItem(CACHE_KEY, html); } catch (e) {}
+  // 訪客還沒開始操作就直接換成最新的；已經在選東西就不打擾，下次打開會是最新的
+  if (!cached || !touched) show(html);
 }).catch(error => {
-  document.getElementById('loading').textContent = '載入失敗，請重新整理頁面再試。（' + error.message + '）';
+  if (!cached) document.getElementById('loading').textContent = '載入失敗，請重新整理頁面再試。（' + error.message + '）';
 });
 </script>
 </body>

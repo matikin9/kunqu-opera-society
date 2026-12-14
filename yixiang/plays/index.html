@@ -23,7 +23,8 @@ h1{font-size:clamp(32px,6vw,48px);line-height:1.1;margin:8px 0 6px;letter-spacin
 .row.small button{min-height:38px;font-size:15px;border-radius:8px}
 .label{font-size:14px;font-weight:600;margin:0 0 6px}
 .sum{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 22px}
-.sum div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.sum button{font:inherit;color:inherit;text-align:left;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:84px}
+.sum button:hover,.sum button:focus-visible{border-color:var(--green);outline:2px solid var(--green)}
 .sum b{display:block;font-size:26px;line-height:1.1}
 .sum span{font-size:14px;color:var(--soft)}
 h2{font-size:20px;margin:26px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:baseline}
@@ -40,7 +41,9 @@ h2 small{font-size:14px;color:var(--soft);font-weight:400}
 .own{background:#e6efe6}.src{background:#f6e3df;color:var(--red)}
 .note{font-size:13px;color:var(--soft);margin-top:4px}
 #msg{color:var(--soft)}
-.admin{font-size:14px;color:var(--soft);margin:-8px 0 10px}.admin a{color:var(--red)}
+.admin{font-size:14px;color:var(--soft);margin:-8px 0 10px}.admin a{color:var(--red);margin-right:10px}
+.club{background:#e3ecf5}
+h2{scroll-margin-top:12px}
 </style>
 </head>
 <body>
@@ -53,7 +56,7 @@ h2 small{font-size:14px;color:var(--soft);font-weight:400}
 <p class="label">分類方式</p>
 <div class="row small" id="groups"></div>
 <div class="sum" id="sum"></div>
-<p class="admin">管理員：<a id="edit" target="_blank" rel="noopener" href="#">編輯清單</a>（在 Google Sheet 裡修改，改完後重新整理這一頁就會更新）</p>
+<p class="admin">管理員：<a id="edit" target="_blank" rel="noopener" href="#">編輯清單</a><a id="add" target="_blank" rel="noopener" href="#">新增劇目</a><a id="help" target="_blank" rel="noopener" href="#">使用說明</a>（在 Google Sheet 裡修改，改完後重新整理這一頁就會更新）</p>
 <div id="list"><p id="msg">載入中…</p></div>
 </main>
 <script>
@@ -62,7 +65,7 @@ const API = 'https://script.google.com/macros/s/AKfycbxrvF-IPW4098RkebR1R_o5JwsO
 const GROUPS = [['role','按角色'],['box','按箱號'],['source','按來源']];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = c => c ? String(c).split('-').map(n => String(Number(n)).padStart(2,'0')).join('-') : '';
-let plays = [], byCode = new Map(), byBox = new Map(), byName = new Map(), labels = {}, play = 0, group = 'role';
+let links = {}, plays = [], byCode = new Map(), byBox = new Map(), byName = new Map(), labels = {}, play = 0, group = 'role';
 const F = {role:'角色', cat:'类别', item:'物品', qty:'数量', code:'衣箱编号', own:'自备', src:'外借/来源', status:'状态', note:'备注'};
 // 「衣箱编号」可以是編號（21-01）、箱號（36）或衣箱裡的物品名稱，多個用 、 & / 等隔開
 function parseRow(row) {
@@ -72,6 +75,7 @@ function parseRow(row) {
   const rest = raw.replace(/\d{1,2}-\d{1,2}(\(\d+\))?/g, ' ').split(/[、,，&\/\s]+|\bor\b/).map(t => t.trim()).filter(Boolean);
   it.boxes = rest.filter(t => /^\d{1,2}$/.test(t) && byBox.has(String(Number(t)))).map(t => String(Number(t)));
   it.names = rest.filter(t => byName.has(t));
+  it.club = /曲社有/.test(raw);
   return it;
 }
 
@@ -79,7 +83,7 @@ try { const s = JSON.parse(localStorage.getItem('plays-view') || '{}'); if (s.gr
 const save = () => { try { localStorage.setItem('plays-view', JSON.stringify({play, group})); } catch (e) {} };
 
 function thumb(id) { return 'https://lh3.googleusercontent.com/d/' + id + '=w200'; }
-const inBox = it => it.codes.some(c => byCode.has(c)) || it.boxes.length || it.names.length;
+const inBox = it => it.codes.some(c => byCode.has(c)) || it.boxes.length || it.names.length || it.club;
 function source(it) {
   if (it.own) return '自備';
   if (inBox(it)) return '曲社衣箱';
@@ -105,13 +109,14 @@ function firstHit(it) {
 }
 function card(it, showRole) {
   const hit = firstHit(it);
-  const img = hit ? '<img class="ph" loading="lazy" alt="" src="' + esc(thumb(hit.id)) + '">' : '<div class="ph">衣箱<br>沒有</div>';
+  const img = hit ? '<img class="ph" loading="lazy" alt="" src="' + esc(thumb(hit.id)) + '">' : (it.club ? '<div class="ph">曲社有<br>無照片</div>' : '<div class="ph">衣箱<br>沒有</div>');
   const meta = [];
   if (showRole && it.role) meta.push('<span class="tag">' + esc(it.role) + '</span>');
   meta.push(...chips(it));
   if (it.own) meta.push('<span class="tag own">' + esc(it.own === '✓' ? '自備' : it.own + (/自带|自帶/.test(it.own) ? '' : ' 自備')) + '</span>');
   if (it.src) meta.push('<span class="tag src">' + esc(it.src === 'X' ? '需外借' : '向 ' + it.src + ' 借') + '</span>');
-  if (it.code && !inBox(it) && !it.codes.length) meta.push('<span class="tag">' + esc(it.code) + '</span>');
+  if (it.club) meta.push('<span class="tag club">' + esc(it.code) + '</span><span class="tag">未登記編號，借用時請在申請的「用途」裡註明</span>');
+  else if (it.code && !inBox(it) && !it.codes.length) meta.push('<span class="tag">' + esc(it.code) + '</span>');
   if (it.status) meta.push('<span class="tag">' + esc(it.status) + '</span>');
   return '<div class="item">' + img + '<div><div class="nm">' + esc(it.item) + (it.qty ? '<span class="q">× ' + esc(it.qty) + '</span>' : '') + '</div><div class="meta">' + meta.join('') + '</div>' + (it.note ? '<div class="note">' + esc(it.note) + '</div>' : '') + '</div></div>';
 }
@@ -121,8 +126,10 @@ function render() {
   const items = plays[play].items;
   document.getElementById('edit').href = plays[play].edit;
   document.getElementById('edit').textContent = '編輯《' + plays[play].name + '》清單';
+  document.getElementById('add').href = links.template || links.edit;
+  document.getElementById('help').href = links.help || links.edit;
   const counts = {}; for (const it of items) { const s = source(it); counts[s] = (counts[s] || 0) + 1; }
-  document.getElementById('sum').innerHTML = '<div><b>' + items.length + '</b><span>項物品</span></div>' + ['曲社衣箱','自備','外借','待準備'].filter(k => counts[k]).map(k => '<div><b>' + counts[k] + '</b><span>' + k + '</span></div>').join('');
+  document.getElementById('sum').innerHTML = '<button data-jump="">' + '<b>' + items.length + '</b><span>項物品</span></button>' + ['曲社衣箱','自備','外借','待準備'].filter(k => counts[k]).map(k => '<button data-jump="' + k + '"><b>' + counts[k] + '</b><span>' + k + '</span></button>').join('');
   const buckets = new Map(); const add = (k, it) => { if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(it); };
   for (const it of items) {
     if (group === 'role') add(it.role || '未注明角色', it);
@@ -135,9 +142,16 @@ function render() {
   let keys = [...buckets.keys()];
   if (group === 'box') keys.sort((a, b) => (parseInt(a.replace(/\D/g, '')) || 999) - (parseInt(b.replace(/\D/g, '')) || 999));
   if (group === 'source') keys = ['曲社衣箱','自備','外借','待準備'].filter(k => buckets.has(k));
-  document.getElementById('list').innerHTML = keys.map(k => '<h2>' + esc(k) + '<small>' + buckets.get(k).length + ' 項</small></h2>' + buckets.get(k).map(it => card(it, group !== 'role')).join('')).join('');
+  document.getElementById('list').innerHTML = keys.map(k => '<h2 data-k="' + esc(k) + '">' + esc(k) + '<small>' + buckets.get(k).length + ' 項</small></h2>' + buckets.get(k).map(it => card(it, group !== 'role')).join('')).join('');
 }
 document.getElementById('plays').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { play = +b.dataset.p; save(); render(); } });
+document.getElementById('sum').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const k = b.dataset.jump;
+  if (k && group !== 'source') { group = 'source'; save(); render(); }
+  const target = k ? [...document.querySelectorAll('#list h2')].find(h => h.dataset.k === k) : document.getElementById('list');
+  if (target) target.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+});
 document.getElementById('groups').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { group = b.dataset.g; save(); render(); } });
 
 const post = fn => fetch(API, {method:'POST', credentials:'omit', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({fn, args: []})}).then(r => r.json());
@@ -152,6 +166,7 @@ Promise.all([post('plays'), post('catalog')]).then(([p, c]) => {
     else if (x.box) put(byBox, String(Number(x.box)), x);
     if (x.name) put(byName, x.name, x);
   }
+  links = p.value;
   plays = p.value.plays.map(pl => ({name: pl.name, edit: pl.edit, items: pl.items.map(parseRow).filter(it => it.item)}));
   if (play >= plays.length) play = 0;
   render();

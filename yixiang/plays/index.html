@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>劇目清單｜美西崑曲社</title>
+<style>
+:root{--bg:#faf7f1;--card:#fffdf9;--ink:#203c30;--soft:#6b6459;--line:#ded5c6;--green:#203c30;--red:#8f2b25;--tag:#f3ecdf}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:inherit}
+header{background:var(--green);color:#fff;padding:12px 16px}
+header div{max-width:1100px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:12px}
+header a{text-decoration:none;font-weight:600}
+header .back{background:var(--red);padding:6px 12px;border-radius:6px;font-size:14px}
+main{max-width:1100px;margin:auto;padding:24px 16px 60px}
+h1{font-size:clamp(32px,6vw,48px);line-height:1.1;margin:8px 0 6px;letter-spacing:.06em}
+.lead{color:var(--soft);margin:0 0 20px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.row button{font:inherit;font-size:16px;min-height:44px;padding:6px 16px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:22px;cursor:pointer}
+.row button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.row.small button{min-height:38px;font-size:15px;border-radius:8px}
+.label{font-size:14px;font-weight:600;margin:0 0 6px}
+.sum{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 22px}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.sum b{display:block;font-size:26px;line-height:1.1}
+.sum span{font-size:14px;color:var(--soft)}
+h2{font-size:20px;margin:26px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:baseline}
+h2 small{font-size:14px;color:var(--soft);font-weight:400}
+.item{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin:0 0 8px}
+.ph{width:72px;height:72px;border-radius:6px;background:var(--tag);object-fit:cover;display:flex;align-items:center;justify-content:center;color:var(--soft);font-size:13px;text-align:center}
+.nm{font-weight:600}
+.nm .q{font-weight:400;color:var(--soft);margin-left:6px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;font-size:14px}
+.tag{background:var(--tag);border-radius:6px;padding:2px 8px}
+.chip{border:1px solid var(--green);border-radius:6px;padding:2px 8px;text-decoration:none;background:#fff}
+.chip:hover{background:var(--green);color:#fff}
+.chip i{font-style:normal;color:var(--red);margin-left:4px}
+.own{background:#e6efe6}.src{background:#f6e3df;color:var(--red)}
+.note{font-size:13px;color:var(--soft);margin-top:4px}
+#msg{color:var(--soft)}
+</style>
+</head>
+<body>
+<header><div><a href="../">美西崑曲社｜戲曲衣箱</a><a class="back" href="../borrow/">去借用頁面</a></div></header>
+<main>
+<h1>劇目清單</h1>
+<p class="lead">每齣戲需要的服裝道具。曲社衣箱裡有的，點編號就能到借用頁面查看和借用。</p>
+<p class="label">選擇劇目</p>
+<div class="row" id="plays"></div>
+<p class="label">分類方式</p>
+<div class="row small" id="groups"></div>
+<div class="sum" id="sum"></div>
+<div id="list"><p id="msg">載入中…</p></div>
+</main>
+<script>
+{
+const API = 'https://script.google.com/macros/s/AKfycbxrvF-IPW4098RkebR1R_o5JwsO_VHD5sHhKqfvup2eyHBkIG3p8flZtlGd_gcaNWrI/exec';
+const GROUPS = [['role','按角色'],['box','按箱號'],['source','按來源']];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = c => c ? String(c).split('-').map(n => String(Number(n)).padStart(2,'0')).join('-') : '';
+let plays = [], byCode = new Map(), byBox = new Map(), labels = {}, play = 0, group = 'role';
+
+try { const s = JSON.parse(localStorage.getItem('plays-view') || '{}'); if (s.group) group = s.group; if (s.play) play = s.play; } catch (e) {}
+const save = () => { try { localStorage.setItem('plays-view', JSON.stringify({play, group})); } catch (e) {} };
+
+function thumb(id) { return 'https://lh3.googleusercontent.com/d/' + id + '=w200'; }
+function source(it) {
+  if (it.own) return '自備';
+  if ((it.codes || []).some(c => byCode.has(c)) || (it.box && byBox.has(it.box))) return '曲社衣箱';
+  if (it.src) return '外借';
+  return '待準備';
+}
+function chips(it) {
+  const out = [];
+  for (const c of it.codes || []) {
+    const hits = byCode.get(c);
+    if (!hits) { out.push('<span class="tag">' + esc(c) + '（衣箱未找到）</span>'); continue; }
+    for (const h of hits) {
+      const name = h.name && h.name !== h.code ? ' ' + h.name : '';
+      out.push('<a class="chip" href="../borrow/#' + encodeURIComponent(c) + '">' + esc(c + name) + '<i>' + esc(labels[h.state] || '') + '</i></a>');
+    }
+  }
+  if (it.box && byBox.has(it.box)) for (const h of byBox.get(it.box)) out.push('<a class="chip" href="../borrow/#' + encodeURIComponent(h.name) + '">' + esc('第' + it.box + '號箱 ' + h.name) + '<i>' + esc(labels[h.state] || '') + '</i></a>');
+  return out;
+}
+function card(it, showRole) {
+  const hit = (it.codes || []).map(c => byCode.get(c)).find(Boolean) || (it.box && byBox.get(it.box));
+  const img = hit ? '<img class="ph" loading="lazy" alt="" src="' + esc(thumb(hit[0].id)) + '">' : '<div class="ph">衣箱<br>沒有</div>';
+  const meta = [];
+  if (showRole && it.role) meta.push('<span class="tag">' + esc(it.role) + '</span>');
+  meta.push(...chips(it));
+  if (it.own) meta.push('<span class="tag own">' + esc(it.own === '✓' ? '自備' : it.own + (/自带|自帶/.test(it.own) ? '' : ' 自備')) + '</span>');
+  if (it.src) meta.push('<span class="tag src">' + esc(it.src === 'X' ? '需外借' : '向 ' + it.src + ' 借') + '</span>');
+  if (!(it.codes || []).length && !it.box && it.code) meta.push('<span class="tag">' + esc(it.code) + '</span>');
+  if (it.status) meta.push('<span class="tag">' + esc(it.status) + '</span>');
+  return '<div class="item">' + img + '<div><div class="nm">' + esc(it.item) + (it.qty ? '<span class="q">× ' + esc(it.qty) + '</span>' : '') + '</div><div class="meta">' + meta.join('') + '</div>' + (it.note ? '<div class="note">' + esc(it.note) + '</div>' : '') + '</div></div>';
+}
+function render() {
+  document.getElementById('plays').innerHTML = plays.map((p, i) => '<button data-p="' + i + '" aria-pressed="' + (i === play) + '">' + esc(p.name) + '</button>').join('');
+  document.getElementById('groups').innerHTML = GROUPS.map(([k, t]) => '<button data-g="' + k + '" aria-pressed="' + (k === group) + '">' + t + '</button>').join('');
+  const items = plays[play].items;
+  const counts = {}; for (const it of items) { const s = source(it); counts[s] = (counts[s] || 0) + 1; }
+  document.getElementById('sum').innerHTML = '<div><b>' + items.length + '</b><span>項物品</span></div>' + ['曲社衣箱','自備','外借','待準備'].filter(k => counts[k]).map(k => '<div><b>' + counts[k] + '</b><span>' + k + '</span></div>').join('');
+  const buckets = new Map(); const add = (k, it) => { if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(it); };
+  for (const it of items) {
+    if (group === 'role') add(it.role || '未注明角色', it);
+    else if (group === 'source') add(source(it), it);
+    else {
+      const boxes = [...new Set([...(it.codes || []).filter(c => byCode.has(c)).map(c => c.split('-')[0]), ...(it.box && byBox.has(it.box) ? [it.box] : [])])];
+      if (boxes.length) boxes.forEach(b => add('第 ' + b + ' 號箱', it)); else add('衣箱沒有', it);
+    }
+  }
+  let keys = [...buckets.keys()];
+  if (group === 'box') keys.sort((a, b) => (parseInt(a.replace(/\D/g, '')) || 999) - (parseInt(b.replace(/\D/g, '')) || 999));
+  if (group === 'source') keys = ['曲社衣箱','自備','外借','待準備'].filter(k => buckets.has(k));
+  document.getElementById('list').innerHTML = keys.map(k => '<h2>' + esc(k) + '<small>' + buckets.get(k).length + ' 項</small></h2>' + buckets.get(k).map(it => card(it, group !== 'role')).join('')).join('');
+}
+document.getElementById('plays').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { play = +b.dataset.p; save(); render(); } });
+document.getElementById('groups').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { group = b.dataset.g; save(); render(); } });
+
+const post = fn => fetch(API, {method:'POST', credentials:'omit', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({fn, args: []})}).then(r => r.json());
+Promise.all([fetch('plays.json').then(r => r.json()), post('catalog')]).then(([p, c]) => {
+  if (!c.ok) throw new Error(c.error);
+  plays = p; labels = c.value.labels || {};
+  for (const x of c.value.items) {
+    const k = norm(x.code);
+    if (k) { if (!byCode.has(k)) byCode.set(k, []); byCode.get(k).push(x); }
+    else if (x.box) { const b = String(x.box); if (!byBox.has(b)) byBox.set(b, []); byBox.get(b).push(x); }
+  }
+  if (play >= plays.length) play = 0;
+  render();
+}).catch(e => { document.getElementById('msg').textContent = '載入失敗，請重新整理再試。（' + e.message + '）'; });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>戲曲衣箱｜美西崑曲社</title>
+</head>
+<body>
+<p id="loading" style="font-family:sans-serif;text-align:center;margin-top:4em;color:#555">載入中…</p>
+<script>
+// 戲曲衣箱借用頁面（放在 GitHub Pages 上）
+// 頁面和資料都從 Apps Script 讀取，但請求不帶任何 Google 登入資訊，
+// 所以訪客登入幾個 Google 帳號都不會出錯。
+const API = 'https://script.google.com/macros/s/AKfycbxrvF-IPW4098RkebR1R_o5JwsO_VHD5sHhKqfvup2eyHBkIG3p8flZtlGd_gcaNWrI/exec';
+
+// Drive 縮圖連結會帶上瀏覽器的 Google 登入資訊，多帳號時可能載入失敗；
+// 改用不依賴登入狀態的圖片網址。
+function fixImages(value) {
+  if (typeof value === 'string') {
+    const m = value.match(/^https:\/\/drive\.google\.com\/thumbnail\?id=([\w-]+)/);
+    return m ? 'https://lh3.googleusercontent.com/d/' + m[1] + '=w800' : value;
+  }
+  if (Array.isArray(value)) return value.map(fixImages);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const key in value) out[key] = fixImages(value[key]);
+    return out;
+  }
+  return value;
+}
+
+async function call(fn, args) {
+  const response = await fetch(API, {
+    method: 'POST',
+    credentials: 'omit',
+    headers: {'Content-Type': 'text/plain;charset=utf-8'},
+    body: JSON.stringify({fn: fn, args: args || []})
+  });
+  const data = await response.json();
+  if (!data.ok) throw new Error(data.error || '伺服器錯誤');
+  return fixImages(data.value);
+}
+
+// 代替 google.script.run，讓原本的頁面程式不用修改就能運作
+function runner(success, failure, userObject) {
+  return new Proxy({}, {
+    get(_, name) {
+      if (name === 'withSuccessHandler') return f => runner(f, failure, userObject);
+      if (name === 'withFailureHandler') return f => runner(success, f, userObject);
+      if (name === 'withUserObject') return u => runner(success, failure, u);
+      return (...args) => {
+        call(name, args).then(
+          value => { if (success) success(value, userObject); },
+          error => { if (failure) failure(error, userObject); else console.error(error); }
+        );
+      };
+    }
+  });
+}
+window.google = {script: {run: runner(null, null, undefined)}};
+
+call('page').then(html => {
+  document.open();
+  document.write(html);
+  document.close();
+}).catch(error => {
+  document.getElementById('loading').textContent = '載入失敗，請重新整理頁面再試。（' + error.message + '）';
+});
+</script>
+</body>
+</html>

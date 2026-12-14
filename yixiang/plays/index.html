@@ -82,7 +82,8 @@ function parseRow(row) {
 try { const s = JSON.parse(localStorage.getItem('plays-view') || '{}'); if (s.group) group = s.group; if (s.play) play = s.play; } catch (e) {}
 const save = () => { try { localStorage.setItem('plays-view', JSON.stringify({play, group})); } catch (e) {} };
 
-function thumb(id) { return 'https://lh3.googleusercontent.com/d/' + id + '=w200'; }
+// 照片用目錄裡的縮圖 id（花神服等共用合照的物品，id 和照片不同）；沒有照片就不顯示
+function thumbOf(h) { const m = String(h.thumb || '').match(/[?&]id=([\w-]+)/); return m ? 'https://lh3.googleusercontent.com/d/' + m[1] + '=w200' : ''; }
 const inBox = it => it.codes.some(c => byCode.has(c)) || it.boxes.length || it.names.length || it.club;
 function source(it) {
   if (it.own) return '自備';
@@ -96,7 +97,7 @@ function chips(it) {
   for (const c of it.codes) {
     const hits = byCode.get(c);
     if (!hits) { out.push('<span class="tag">' + esc(c) + '（衣箱未找到）</span>'); continue; }
-    for (const h of hits) out.push(link(c, c + (h.name && h.name !== h.code ? ' ' + h.name : ''), h.state));
+    for (const h of hits) out.push(link(h.code || c, (h.code || c) + (h.name && h.name !== h.code ? ' ' + h.name : ''), h.state));
   }
   for (const b of it.boxes) for (const h of byBox.get(b)) out.push(link(h.name, '第' + b + '號箱 ' + h.name, h.state));
   for (const n of it.names) for (const h of byName.get(n)) out.push(link(n, n, h.state));
@@ -109,7 +110,8 @@ function firstHit(it) {
 }
 function card(it, showRole) {
   const hit = firstHit(it);
-  const img = hit ? '<img class="ph" loading="lazy" alt="" src="' + esc(thumb(hit.id)) + '">' : (it.club ? '<div class="ph">曲社有<br>無照片</div>' : '<div class="ph">衣箱<br>沒有</div>');
+  const src = hit ? thumbOf(hit) : '';
+  const img = src ? '<img class="ph" loading="lazy" alt="" src="' + esc(src) + '">' : (hit || it.club ? '<div class="ph">曲社有<br>無照片</div>' : '<div class="ph">衣箱<br>沒有</div>');
   const meta = [];
   if (showRole && it.role) meta.push('<span class="tag">' + esc(it.role) + '</span>');
   meta.push(...chips(it));
@@ -135,12 +137,16 @@ function render() {
     if (group === 'role') add(it.role || '未注明角色', it);
     else if (group === 'source') add(source(it), it);
     else {
-      const boxes = [...new Set([...it.codes.filter(c => byCode.has(c)).map(c => String(Number(c.split('-')[0]))), ...it.boxes, ...it.names.flatMap(n => byName.get(n).map(h => h.box ? String(Number(h.box)) : '其他'))])];
-      if (boxes.length) boxes.forEach(b => add(b === '其他' ? '其他存放處' : '第 ' + b + ' 號箱', it)); else add('衣箱沒有', it);
+      const boxes = [...new Set([...it.codes.filter(c => byCode.has(c)).map(c => String(Number(c.split('-')[0]))), ...it.boxes, ...it.names.flatMap(n => byName.get(n).map(h => h.box ? String(Number(h.box)) : '@' + (h.storageArea || '箱外（無箱號）')))])];
+      if (it.club && !boxes.length) boxes.push('@箱外（無箱號）');
+      if (boxes.length) boxes.forEach(b => add(b.startsWith('@') ? b.slice(1) : '第 ' + b + ' 號箱', it));
+      else add(it.own ? '自備' : it.src ? '外借' : '衣箱沒有', it);
     }
   }
   let keys = [...buckets.keys()];
-  if (group === 'box') keys.sort((a, b) => (parseInt(a.replace(/\D/g, '')) || 999) - (parseInt(b.replace(/\D/g, '')) || 999));
+  // 箱號依序，之後是箱外存放（樂器、桌椅等），最後是自備、外借、衣箱沒有
+  const rank = k => /^第/.test(k) ? parseInt(k.replace(/\D/g, '')) : k === '自備' ? 2001 : k === '外借' ? 2002 : k === '衣箱沒有' ? 2003 : 1000;
+  if (group === 'box') keys.sort((a, b) => rank(a) - rank(b));
   if (group === 'source') keys = ['曲社衣箱','自備','外借','待準備'].filter(k => buckets.has(k));
   document.getElementById('list').innerHTML = keys.map(k => '<h2 data-k="' + esc(k) + '">' + esc(k) + '<small>' + buckets.get(k).length + ' 項</small></h2>' + buckets.get(k).map(it => card(it, group !== 'role')).join('')).join('');
 }

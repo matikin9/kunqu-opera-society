@@ -115,8 +115,16 @@ if (cached) show(cached);
 call('page').then(html => {
   if (html === cached) return;
   try { localStorage.setItem(CACHE_KEY, html); } catch (e) {}
-  // 訪客還沒開始操作就直接換成最新的；已經在選東西就不打擾，下次打開會是最新的
-  if (!cached || !touched) show(html);
+  // 第一次打開直接顯示；已有暫存時，訪客還沒開始操作就重新載入一次（暫存已更新，很快）；
+  // 已經在選東西就不打擾，下次打開會是最新的。同一個頁面不能寫入兩次，所以用重新載入。
+  // 一分鐘內最多自動重新載入一次，避免反覆重整。
+  if (!cached) { show(html); return; }
+  let last = 0;
+  try { last = Number(sessionStorage.getItem('yixiang-reloaded') || 0); } catch (e) {}
+  if (!touched && Date.now() - last > 60000) {
+    try { sessionStorage.setItem('yixiang-reloaded', String(Date.now())); } catch (e) {}
+    location.reload();
+  }
 }).catch(error => {
   if (!cached) document.getElementById('loading').textContent = '載入失敗，請重新整理頁面再試。（' + error.message + '）';
 });
